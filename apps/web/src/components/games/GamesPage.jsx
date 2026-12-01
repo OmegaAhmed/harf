@@ -237,6 +237,7 @@ function GamePlay({ gameId, settings }) {
   const [spatialCompanionState, setSpatialCompanionState] = useState('');
   const [audioPlayed, setAudioPlayed] = useState(false);
   const [audioFailed, setAudioFailed] = useState(false);
+  const [feedbackAudioPending, setFeedbackAudioPending] = useState(false);
   const [matchedPairs, setMatchedPairs] = useState([]);
   const [selectedMatchLeft, setSelectedMatchLeft] = useState(null);
   const [selectedMatchRight, setSelectedMatchRight] = useState(null);
@@ -291,7 +292,8 @@ function GamePlay({ gameId, settings }) {
   }, [completion]);
 
   useEffect(() => {
-    if (!['picture-matching', 'associative-matching'].includes(game?.template) || !feedback || completion) return undefined;
+    if (!['picture-matching', 'associative-matching'].includes(game?.template)
+      || !feedback || feedbackAudioPending || completion) return undefined;
     const timer = window.setTimeout(() => {
       setFeedback(null);
       setSelectedMatchLeft(null);
@@ -299,7 +301,7 @@ function GamePlay({ gameId, settings }) {
       setMatchingMessage('');
     }, feedback.correct ? 750 : 1100);
     return () => window.clearTimeout(timer);
-  }, [game?.template, feedback, completion]);
+  }, [game?.template, feedback, feedbackAudioPending, completion]);
 
   useEffect(() => {
     let active = true;
@@ -417,6 +419,7 @@ function GamePlay({ gameId, settings }) {
     setSpatialCompanionState('listening');
     setAudioPlayed(false);
     setAudioFailed(false);
+    setFeedbackAudioPending(false);
     setMatchedPairs([]);
     setSelectedMatchLeft(null);
     setSelectedMatchRight(null);
@@ -475,6 +478,14 @@ function GamePlay({ gameId, settings }) {
           ...(!isTrial ? { childId: selectedChildId } : {})
         })
       });
+      const feedbackAudio = game.assets?.[answer.correct ? 'correct' : 'encouragement']?.audioUrl;
+      const waitForFeedbackAudio = !muted && Boolean(feedbackAudio);
+      setFeedbackAudioPending(waitForFeedbackAudio);
+      if (waitForFeedbackAudio) {
+        playGameAudio(feedbackAudio, (state) => {
+          if (['ended', 'error', 'stopped'].includes(state)) setFeedbackAudioPending(false);
+        });
+      }
       setAnswerResults((current) => {
         const next = [...current];
         next[targetQuestionIndex] = answer.correct;
@@ -487,10 +498,6 @@ function GamePlay({ gameId, settings }) {
           next[answerIndex] = targetQuestionIndex;
           return next;
         });
-      }
-      if (!muted) {
-        const feedbackAudio = game.assets?.[answer.correct ? 'correct' : 'encouragement']?.audioUrl;
-        if (feedbackAudio) playGameAudio(feedbackAudio);
       }
       if (answer.correct && game.template === 'matching-pairs') {
         setMatchedPairs((current) => [...new Set([...current, answerIndex])]);
@@ -584,6 +591,7 @@ function GamePlay({ gameId, settings }) {
   const nextQuestion = () => {
     stopGameAudio();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    setFeedbackAudioPending(false);
     if (questionIndex + 1 === game.questions.length) {
       void completeGame();
       return;
@@ -601,7 +609,8 @@ function GamePlay({ gameId, settings }) {
   }, [nextQuestion]);
 
   useEffect(() => {
-    if (!feedback || !game || ['picture-matching', 'associative-matching'].includes(game.template)) return undefined;
+    if (!feedback || !game || feedbackAudioPending
+      || ['picture-matching', 'associative-matching'].includes(game.template)) return undefined;
     if (game.template === 'sequence-ordering' && !feedback.correct) {
       const timer = window.setTimeout(() => setFeedback(null), 1200);
       return () => window.clearTimeout(timer);
@@ -611,7 +620,7 @@ function GamePlay({ gameId, settings }) {
       feedback.correct ? 1400 : 1800
     );
     return () => window.clearTimeout(timer);
-  }, [feedback, game, questionIndex]);
+  }, [feedback, feedbackAudioPending, game, questionIndex]);
 
   const completePictureMatching = (leftIndex, rightIndex) => {
     if (submittingAnswer || answerRequestInFlight.current || feedback || matchedPairs.includes(leftIndex)) return;
@@ -637,15 +646,15 @@ function GamePlay({ gameId, settings }) {
 
   useEffect(() => {
     if (game?.template !== 'picture-matching' || !started
-      || matchedPairs.length !== game.questions.length || completion) return;
+      || matchedPairs.length !== game.questions.length || completion || feedbackAudioPending) return;
     void completeGame();
-  }, [game, started, matchedPairs, completion]);
+  }, [game, started, matchedPairs, completion, feedbackAudioPending]);
 
   useEffect(() => {
     if (game?.template !== 'associative-matching' || !started
-      || matchedPairs.length !== game.questions.length || completion) return;
+      || matchedPairs.length !== game.questions.length || completion || feedbackAudioPending) return;
     void completeGame();
-  }, [game, started, matchedPairs, completion]);
+  }, [game, started, matchedPairs, completion, feedbackAudioPending]);
 
   return (
     <div className="game-page game-page--play" style={gameBrandStyle(settings)}>
