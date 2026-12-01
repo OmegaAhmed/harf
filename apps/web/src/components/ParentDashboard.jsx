@@ -6,6 +6,7 @@ import NotificationCenter from './NotificationCenter.jsx';
 import NotificationBell from './NotificationBell.jsx';
 import ParentTestimonials from './ParentTestimonials.jsx';
 import AppointmentMeeting, { AppointmentJoinButton } from './appointments/AppointmentMeeting.jsx';
+import useAppointmentUpdates from '../hooks/useAppointmentUpdates.js';
 
 const ageBands = [
   { value: '', label: 'يفضل عدم المشاركة' },
@@ -276,6 +277,12 @@ export default function ParentDashboard({
       ? 'انتهت جلسة الدخول. سجّل الدخول مجددًا للمتابعة.'
       : requestError.message);
   };
+
+  useAppointmentUpdates(() => {
+    apiRequest('/api/v1/appointments')
+      .then(({ appointments: history }) => setAppointments(history))
+      .catch(reportError);
+  });
 
   const selectedChild = useMemo(
     () => children.find((child) => child.id === selectedChildId) ?? null,

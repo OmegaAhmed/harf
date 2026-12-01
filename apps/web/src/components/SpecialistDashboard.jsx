@@ -5,6 +5,7 @@ import { displayNameOrFallback } from '../lib/displayName.js';
 import NotificationCenter from './NotificationCenter.jsx';
 import NotificationBell from './NotificationBell.jsx';
 import AppointmentMeeting, { AppointmentJoinButton } from './appointments/AppointmentMeeting.jsx';
+import useAppointmentUpdates from '../hooks/useAppointmentUpdates.js';
 
 const days = [
   'الأحد',
@@ -144,6 +145,12 @@ export default function SpecialistDashboard({ user, onSignOut, onReauthenticate,
       setLoading(false);
     }
   };
+
+  useAppointmentUpdates(() => {
+    apiRequest('/api/v1/appointments')
+      .then(({ appointments: history }) => setAppointments(history))
+      .catch((requestError) => setError(requestError.message));
+  });
 
   useEffect(() => {
     loadData();

@@ -44,6 +44,11 @@ export default defineConfig(({ mode, command }) => {
             '/api': {
               target: apiTarget,
               changeOrigin: true
+            },
+            '/socket.io': {
+              target: apiTarget,
+              changeOrigin: true,
+              ws: true
             }
           }
         : undefined

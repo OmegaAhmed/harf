@@ -13,6 +13,10 @@ export function getApiUrl(path) {
   return apiUrl.toString();
 }
 
+export function getApiOrigin() {
+  return new URL(configuredBaseUrl || window.location.origin).origin;
+}
+
 export function setCsrfToken(token) {
   csrfToken = typeof token === 'string' ? token : '';
 }

@@ -1160,6 +1160,7 @@ let receiptService;
 let notificationService;
 let reportService;
 const storedNotifications = [];
+const appointmentRealtimeEvents = [];
 
 function cookieFrom(response) {
   return response.headers.getSetCookie()
@@ -1462,6 +1463,11 @@ before(async () => {
     repository: repository.appointmentRepository,
     authRepository: repository,
     childService,
+    appointmentEvents: {
+      emit(event, payload) {
+        appointmentRealtimeEvents.push({ event, ...payload });
+      }
+    },
     videoProviderService: new VideoProviderService(),
     notificationService,
     logger,
@@ -1874,6 +1880,10 @@ test('specialist schedules reserve overlapping slots atomically and requests exp
   assert.deepEqual(concurrentBookings.map((response) => response.status).sort(), [201, 409]);
   const acceptedResponse = concurrentBookings.find((response) => response.status === 201);
   const booked = (await acceptedResponse.json()).appointment;
+  const bookingEvent = appointmentRealtimeEvents.find(({ appointmentId }) => appointmentId === booked.id);
+  assert.equal(bookingEvent.event, 'appointment:changed');
+  assert.ok(bookingEvent.userIds.includes(String(specialist.user._id)));
+  assert.ok(bookingEvent.userIds.some((userId) => [String(parent.user._id), String(otherParent.user._id)].includes(userId)));
   assert.equal(booked.amountMinor, 30000);
   assert.equal(booked.durationMinutes, 30);
   assert.equal(booked.status, 'pending');
@@ -1929,6 +1939,9 @@ test('specialist schedules reserve overlapping slots atomically and requests exp
     body: { decision: 'rejected', decisionNote: 'تعذر تأكيد الموعد' }
   });
   assert.equal((await rejected.json()).appointment.status, 'rejected');
+  const decisionEvents = appointmentRealtimeEvents.filter(({ appointmentId }) => appointmentId === booked.id);
+  assert.equal(decisionEvents.length, 2);
+  assert.ok(decisionEvents[1].userIds.includes(String(appointmentOwner.user._id)));
   const rejectedVideo = await request(`/appointments/${booked.id}/video-access`, {
     method: 'POST',
     cookie: appointmentOwner.cookie,

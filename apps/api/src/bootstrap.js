@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import { createApp } from './app.js';
 import { connectMongo, getDatabaseState } from './db/mongo.js';
@@ -39,6 +40,7 @@ import { GamificationService } from './services/gamificationService.js';
 import { BlobStorageService } from './services/blobStorageService.js';
 
 export async function createApplication({ config, logger, initializeStorage = true }) {
+  const appointmentEvents = new EventEmitter();
   const databaseConnected = await connectMongo(config.mongodbUri, {
     isProduction: config.isProduction,
     logger,
@@ -84,6 +86,7 @@ export async function createApplication({ config, logger, initializeStorage = tr
     repository: appointmentRepository,
     authRepository: repository,
     childService,
+    appointmentEvents,
     videoProviderService,
     notificationService,
     sessionPaymentRepository,
@@ -200,7 +203,9 @@ export async function createApplication({ config, logger, initializeStorage = tr
 
   return {
     app,
+    authService,
     appointmentService,
+    appointmentEvents,
     databaseConnected
   };
 }

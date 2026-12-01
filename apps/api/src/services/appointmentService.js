@@ -145,6 +145,7 @@ export class AppointmentService {
     repository,
     authRepository,
     childService,
+    appointmentEvents,
     videoProviderService,
     notificationService,
     sessionPaymentRepository,
@@ -157,6 +158,7 @@ export class AppointmentService {
     this.repository = repository;
     this.authRepository = authRepository;
     this.childService = childService;
+    this.appointmentEvents = appointmentEvents;
     this.videoProviderService = videoProviderService;
     this.notificationService = notificationService;
     this.sessionPaymentRepository = sessionPaymentRepository;
@@ -380,6 +382,10 @@ export class AppointmentService {
         amountMinor: slot.amountMinor,
         currency: slot.currency,
         durationMinutes: slot.durationMinutes
+      });
+      this.appointmentEvents?.emit('appointment:changed', {
+        appointmentId: idOf(appointment),
+        userIds: [parentUserId, idOf(input.specialistId)]
       });
       await this.notify(input.specialistId, {
         type: NOTIFICATION_TYPES.APPOINTMENT_REQUEST,
@@ -638,6 +644,10 @@ export class AppointmentService {
       appointment = ensured.appointment;
       if (ensured.created) await this.notifyMeetingReady(appointment);
     }
+    this.appointmentEvents?.emit('appointment:changed', {
+      appointmentId,
+      userIds: [idOf(updated.parentUserId), specialistId]
+    });
     if (decision !== 'accepted' || payment || !appointment.meeting?.roomName) {
       await this.notify(updated.parentUserId, {
         type: NOTIFICATION_TYPES.APPOINTMENT_DECISION,
