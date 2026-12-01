@@ -26,7 +26,7 @@ export class NotificationService {
     }
     try {
       const recipient = await this.authRepository.findUserById(recipientUserId);
-      if (recipient?.email && this.emailService?.isConfigured()) {
+      if (recipient?.email && await this.emailService?.isConfigured()) {
         await this.emailService.sendNotification({
           email: recipient.email,
           title: notification.title,

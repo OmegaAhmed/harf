@@ -9,6 +9,7 @@ import { ensurePaymentIndexes } from './paymentRepository.js';
 import { ensurePlatformSettingsIndexes } from './platformSettingsRepository.js';
 import { ensureRoleIndexes } from './roleRepository.js';
 import { ensureSessionPaymentIndexes } from './sessionPaymentRepository.js';
+import { ensureSmtpSettingsIndexes } from './smtpSettingsRepository.js';
 import { ensureSubscriptionIndexes } from './subscriptionRepository.js';
 import { ensureTestimonialIndexes } from './testimonialRepository.js';
 import { ensureGamificationIndexes } from '../services/gamificationService.js';
@@ -28,6 +29,7 @@ export async function initializeDatabaseIndexes() {
     ensurePlatformSettingsIndexes(),
     ensureTestimonialIndexes(),
     ensureAdminVideoTestIndexes(),
-    ensureSessionPaymentIndexes()
+    ensureSessionPaymentIndexes(),
+    ensureSmtpSettingsIndexes()
   ]);
 }

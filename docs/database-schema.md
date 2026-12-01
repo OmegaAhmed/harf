@@ -76,6 +76,12 @@ The answer-check endpoint returns correctness only and never returns answer-key 
 
 Singleton key `platform`, managed only by administrators. Stores the platform logo and selected homepage image asset IDs, brand colors (including dark and muted palette colors), and homepage copy. Text colors are derived from the shared platform palette; legacy per-section text-color overrides are removed when settings are saved. The public settings response exposes only validated presentation data and active, available homepage assets, including each image's category.
 
+### `smtpSettings`
+
+Singleton key `smtp`, manageable only by administrators with `settings.manage`. Stores the SMTP host, port, TLS mode, sender address, enabled state, and optional authentication username. The password is AES-256-GCM encrypted with a persistent server-side `SMTP_SETTINGS_ENCRYPTION_KEY`, excluded from normal model queries, and never included in API responses or audit metadata. When no dashboard record exists, email delivery uses the server environment configuration. SMTP changes are loaded from MongoDB for subsequent email sends, including on warm serverless instances.
+
+Unique index: `{ key: 1 }`.
+
 ### `subscriptions`
 
 An append-only access period per parent account. Fields include `parentUserId`, `startsAt`, `expiresAt`, `grantedDays`, administrator `grantedBy`, source (`administrator` for legacy records or `manual_payment`), optional reason, optional unique `paymentRequestId`, and a snapshot of amount/currency/payment method/transaction reference for paid periods. Active access is calculated at request time using `startsAt <= now < expiresAt`; expiration never deletes history. Phase 7 creates paid periods only after administrator review of a manual payment request. A renewal starts when the latest period expires if that period is still active, otherwise at the current time; one calendar month is added with month-end clamping. No client can set or alter subscription state.

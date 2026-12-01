@@ -47,6 +47,7 @@ import {
   adminVideoTestResultsSchema
 } from '../validation/adminVideo.js';
 import { requireAdminRequestPermission } from '../auth/permissions.js';
+import { smtpSettingsSchema, smtpTestSchema } from '../validation/smtpSettings.js';
 import { handleBlobUploadToken } from '../services/blobStorageService.js';
 import { gameInteractionSchema } from '../validation/games.js';
 import {
@@ -96,6 +97,15 @@ const mediaUploadTokenLimiter = rateLimit({
     next(new AppError(429, 'MEDIA_UPLOAD_RATE_LIMITED', 'Too many media uploads. Please wait before trying again.'));
   }
 });
+const smtpTestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler(_request, _response, next) {
+    next(new AppError(429, 'SMTP_TEST_RATE_LIMITED', 'Too many SMTP tests. Please wait before trying again.'));
+  }
+});
 
 function parseUpload(request, response, next) {
   mediaUpload.single('file')(request, response, (error) => {
@@ -128,6 +138,7 @@ export function createAdminRouter({
   notificationService,
   specialistDocumentService,
   platformSettingsService,
+  smtpSettingsService,
   testimonialService,
   appointmentService,
   adminVideoTestService,
@@ -336,6 +347,24 @@ export function createAdminRouter({
       response.json({
         settings: await platformSettingsService.updateSettings(request.authenticated.user, request.body)
       });
+    });
+  }
+
+  if (smtpSettingsService) {
+    router.get('/smtp-settings', async (_request, response) => {
+      response.set('Cache-Control', 'private, no-store');
+      response.json({ settings: await smtpSettingsService.getAdminSettings() });
+    });
+    router.put('/smtp-settings', validate(smtpSettingsSchema), async (request, response) => {
+      response.set('Cache-Control', 'private, no-store');
+      response.json({
+        settings: await smtpSettingsService.updateSettings(request.authenticated.user, request.body)
+      });
+    });
+    router.post('/smtp-settings/test', smtpTestLimiter, validate(smtpTestSchema), async (request, response) => {
+      response.set('Cache-Control', 'private, no-store');
+      await smtpSettingsService.sendTestEmail(request.authenticated.user);
+      response.json({ sent: true });
     });
   }
 

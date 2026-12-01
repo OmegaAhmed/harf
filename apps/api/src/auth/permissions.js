@@ -82,6 +82,7 @@ export function permissionForAdminRequest(method, requestPath) {
   }
   if (/^\/administrators\/[^/]+$/.test(requestPath)) return 'users.delete';
   if (requestPath === '/platform-settings') return 'settings.manage';
+  if (requestPath === '/smtp-settings' || requestPath === '/smtp-settings/test') return 'settings.manage';
   if (requestPath === '/notifications') return 'notifications.manage';
   if (requestPath === '/testimonials' || /^\/testimonials\/[^/]+\/review$/.test(requestPath)) {
     return 'testimonials.manage';

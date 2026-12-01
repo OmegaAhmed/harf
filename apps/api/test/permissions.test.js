@@ -71,6 +71,8 @@ test('admin endpoints map to centralized permissions and unknown endpoints fail 
   assert.equal(permissionForAdminRequest('PUT', '/learning-questionnaire'), 'questionnaires.manage');
   assert.equal(permissionForAdminRequest('GET', '/learning-levels'), 'learningPaths.view');
   assert.equal(permissionForAdminRequest('POST', '/learning-levels'), 'learningPaths.manage');
+  assert.equal(permissionForAdminRequest('GET', '/smtp-settings'), 'settings.manage');
+  assert.equal(permissionForAdminRequest('POST', '/smtp-settings/test'), 'settings.manage');
   assert.equal(permissionForAdminRequest('PUT', '/learning-levels/0123456789abcdef01234567'), 'learningPaths.manage');
   assert.equal(permissionForAdminRequest('PATCH', '/learning-paths/vocabulary/learning-levels/reorder'), 'learningPaths.manage');
   assert.equal(permissionForAdminRequest('GET', '/rewards'), 'learningPaths.view');

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import nodemailer from 'nodemailer';
 
 function escapeHtml(value) {
@@ -10,35 +11,49 @@ function escapeHtml(value) {
   })[character]);
 }
 
-export function createEmailService(smtp) {
-  if (!smtp) {
-    return {
-      isConfigured: () => false,
-      async sendNotification() {
-        throw new Error('SMTP is not configured.');
-      },
-      async sendVerification() {
-        throw new Error('SMTP is not configured.');
-      },
-      async sendPasswordReset() {
-        throw new Error('SMTP is not configured.');
-      }
-    };
-  }
+export function createEmailService(initialConfiguration, { getConfiguration } = {}) {
+  let transporter = null;
+  let transporterConfiguration = '';
 
-  const transporter = nodemailer.createTransport({
-    host: smtp.host,
-    port: smtp.port,
-    secure: smtp.secure,
-    ...(smtp.user ? { auth: { user: smtp.user, pass: smtp.password } } : {})
-  });
+  const resolveConfiguration = () => getConfiguration ? getConfiguration() : initialConfiguration;
+  const getTransporter = async () => {
+    const smtp = await resolveConfiguration();
+    if (!smtp) throw new Error('SMTP is not configured.');
+    const configurationFingerprint = createHash('sha256').update(JSON.stringify(smtp)).digest('hex');
+    if (configurationFingerprint !== transporterConfiguration) {
+      transporter = nodemailer.createTransport({
+        host: smtp.host,
+        port: smtp.port,
+        secure: smtp.secure,
+        ...(smtp.user ? { auth: { user: smtp.user, pass: smtp.password } } : {})
+      });
+      transporterConfiguration = configurationFingerprint;
+    }
+    return { smtp, transporter };
+  };
 
   return {
-    isConfigured: () => true,
-    sendNotification({ email, title, message }) {
+    async isConfigured() {
+      return Boolean(await resolveConfiguration());
+    },
+    async verify() {
+      const { transporter: activeTransporter } = await getTransporter();
+      return activeTransporter.verify();
+    },
+    async sendTest({ email }) {
+      const { smtp, transporter: activeTransporter } = await getTransporter();
+      return activeTransporter.sendMail({
+        from: smtp.from,
+        to: email,
+        subject: 'Harf SMTP test',
+        text: 'SMTP is configured and can send email for Harf.'
+      });
+    },
+    async sendNotification({ email, title, message }) {
+      const { smtp, transporter: activeTransporter } = await getTransporter();
       const safeTitle = escapeHtml(title);
       const safeMessage = escapeHtml(message);
-      return transporter.sendMail({
+      return activeTransporter.sendMail({
         from: smtp.from,
         to: email,
         subject: 'Harf notification',
@@ -46,9 +61,10 @@ export function createEmailService(smtp) {
         html: `<h1>${safeTitle}</h1><p>${safeMessage}</p>`
       });
     },
-    sendVerification({ email, verificationUrl }) {
+    async sendVerification({ email, verificationUrl }) {
+      const { smtp, transporter: activeTransporter } = await getTransporter();
       const safeUrl = escapeHtml(verificationUrl);
-      return transporter.sendMail({
+      return activeTransporter.sendMail({
         from: smtp.from,
         to: email,
         subject: 'Verify your Harf account',
@@ -56,9 +72,10 @@ export function createEmailService(smtp) {
         html: `<p>Verify your email address to continue using Harf.</p><p><a href="${safeUrl}">Verify email</a></p>`
       });
     },
-    sendPasswordReset({ email, resetUrl }) {
+    async sendPasswordReset({ email, resetUrl }) {
+      const { smtp, transporter: activeTransporter } = await getTransporter();
       const safeUrl = escapeHtml(resetUrl);
-      return transporter.sendMail({
+      return activeTransporter.sendMail({
         from: smtp.from,
         to: email,
         subject: 'Reset your Harf password',

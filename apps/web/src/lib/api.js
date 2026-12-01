@@ -32,6 +32,11 @@ function isRetryableResponse(response, payload) {
 }
 
 function fallbackErrorMessage(status, code) {
+  if (code === 'SMTP_ENCRYPTION_KEY_UNAVAILABLE') return 'لا يمكن حفظ إعدادات SMTP حتى يتم إعداد مفتاح التشفير على الخادم.';
+  if (code === 'SMTP_PASSWORD_REQUIRED') return 'أدخل كلمة مرور SMTP لاسم المستخدم الجديد.';
+  if (code === 'SMTP_NOT_CONFIGURED') return 'احفظ إعدادات SMTP وفعّلها قبل إرسال رسالة الاختبار.';
+  if (code === 'SMTP_TEST_FAILED') return 'فشل اختبار SMTP. تحقق من الإعدادات ومزود البريد.';
+  if (code === 'SMTP_TEST_RATE_LIMITED') return 'أرسلت اختبارات SMTP كثيرة. انتظر قليلًا ثم حاول مجددًا.';
   if (status >= 500) return 'الخدمة غير متاحة مؤقتًا. يرجى المحاولة بعد قليل.';
   if (code === 'INVALID_CREDENTIALS') return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
   if (code === 'AUTHENTICATION_REQUIRED') return 'سجّل الدخول للمتابعة.';

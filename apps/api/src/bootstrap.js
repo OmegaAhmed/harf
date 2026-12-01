@@ -28,6 +28,8 @@ import { ReportService } from './services/reportService.js';
 import { SpecialistDocumentService } from './services/specialistDocumentService.js';
 import { createPlatformSettingsRepository } from './db/platformSettingsRepository.js';
 import { PlatformSettingsService } from './services/platformSettingsService.js';
+import { createSmtpSettingsRepository } from './db/smtpSettingsRepository.js';
+import { SmtpSettingsService } from './services/smtpSettingsService.js';
 import { createTestimonialRepository } from './db/testimonialRepository.js';
 import { TestimonialService } from './services/testimonialService.js';
 import { createAdminVideoTestRepository } from './db/adminVideoTestRepository.js';
@@ -62,7 +64,11 @@ export async function createApplication({ config, logger, initializeStorage = tr
   if (initializeStorage) await specialistDocumentService.initialize();
   const childRepository = createChildRepository();
   const childService = new ChildService({ repository: childRepository });
-  const emailService = createEmailService(config.smtp);
+  const smtpSettingsRepository = createSmtpSettingsRepository();
+  let smtpSettingsService;
+  const emailService = createEmailService(config.smtp, {
+    getConfiguration: () => smtpSettingsService?.getActiveConfiguration() ?? config.smtp
+  });
   const notificationService = new NotificationService({
     repository: createNotificationRepository(),
     authRepository: repository,
@@ -115,6 +121,14 @@ export async function createApplication({ config, logger, initializeStorage = tr
     logger,
     appOrigin: config.appOrigin,
     specialistDocumentService
+  });
+  smtpSettingsService = new SmtpSettingsService({
+    repository: smtpSettingsRepository,
+    emailService,
+    authService,
+    encryptionKey: config.smtpSettingsEncryptionKey,
+    environmentSettings: config.smtp,
+    logger
   });
   const platformSettingsService = new PlatformSettingsService({
     repository: createPlatformSettingsRepository(),
@@ -196,6 +210,7 @@ export async function createApplication({ config, logger, initializeStorage = tr
     appointmentService: databaseConnected ? appointmentService : null,
     specialistDocumentService,
     platformSettingsService: databaseConnected ? platformSettingsService : null,
+    smtpSettingsService: databaseConnected ? smtpSettingsService : null,
     adminVideoTestService: databaseConnected ? adminVideoTestService : null,
     sessionPaymentService: databaseConnected ? sessionPaymentService : null,
     roleService
@@ -204,6 +219,7 @@ export async function createApplication({ config, logger, initializeStorage = tr
   return {
     app,
     authService,
+    smtpSettingsService,
     appointmentService,
     appointmentEvents,
     databaseConnected

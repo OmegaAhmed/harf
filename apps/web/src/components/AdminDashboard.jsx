@@ -24,6 +24,7 @@ const views = [
   { id: 'learningPath', label: 'مسار التعلّم', icon: '↗' },
   { id: 'subscriptions', label: 'الاشتراكات والمدفوعات', icon: 'ج.م' },
   { id: 'platform', label: 'هوية المنصة والصفحة الرئيسية', icon: '✧' },
+  { id: 'smtpSettings', label: 'البريد الإلكتروني (SMTP)', icon: '✉' },
   { id: 'testimonials', label: 'آراء أولياء الأمور', icon: '♡' },
   { id: 'sessions', label: 'إدارة الجلسات والاجتماعات', icon: '▣' },
   { id: 'sessionPayments', label: 'مدفوعات الجلسات', icon: 'ج.م' },
@@ -58,6 +59,7 @@ const viewTitles = {
   learningPath: 'إعداد مسار التعلّم',
   subscriptions: 'الاشتراكات والمدفوعات',
   platform: 'هوية المنصة والصفحة الرئيسية',
+  smtpSettings: 'إعدادات البريد الإلكتروني (SMTP)',
   testimonials: 'آراء أولياء الأمور',
   sessions: 'إدارة الجلسات والاجتماعات',
   sessionPayments: 'مدفوعات الجلسات',
@@ -78,6 +80,7 @@ const viewPermissions = {
   learningPath: ['learningPaths.manage'],
   subscriptions: ['subscriptions.manage'],
   platform: ['settings.manage'],
+  smtpSettings: ['settings.manage'],
   testimonials: ['testimonials.manage'],
   sessions: ['bookings.view', 'sessions.manage'],
   sessionPayments: ['payments.view'],
@@ -170,6 +173,13 @@ export default function AdminDashboard({
   const [platformImageCategory, setPlatformImageCategory] = useState('Backgrounds');
   const [loadingPlatform, setLoadingPlatform] = useState(false);
   const [savingPlatform, setSavingPlatform] = useState(false);
+  const [smtpSettings, setSmtpSettings] = useState(null);
+  const [smtpPassword, setSmtpPassword] = useState('');
+  const [smtpSavedUser, setSmtpSavedUser] = useState('');
+  const [loadingSmtpSettings, setLoadingSmtpSettings] = useState(false);
+  const [savingSmtpSettings, setSavingSmtpSettings] = useState(false);
+  const [testingSmtp, setTestingSmtp] = useState(false);
+  const [smtpReloadKey, setSmtpReloadKey] = useState(0);
   const [profileName, setProfileName] = useState(user.adminProfile?.displayName ?? '');
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -317,6 +327,27 @@ export default function AdminDashboard({
       });
     return () => { active = false; };
   }, [view, onPlatformSettingsChange]);
+
+  useEffect(() => {
+    if (view !== 'smtpSettings') return undefined;
+    let active = true;
+    setLoadingSmtpSettings(true);
+    setError('');
+    apiRequest('/api/v1/admin/smtp-settings')
+      .then(({ settings }) => {
+        if (!active) return;
+        setSmtpSettings(settings);
+        setSmtpPassword('');
+        setSmtpSavedUser(settings.user);
+      })
+      .catch((requestError) => {
+        if (active) reportError(requestError);
+      })
+      .finally(() => {
+        if (active) setLoadingSmtpSettings(false);
+      });
+    return () => { active = false; };
+  }, [view, smtpReloadKey]);
 
   const counts = useMemo(() => ({
     total: accounts.length,
@@ -543,6 +574,56 @@ export default function AdminDashboard({
     }
   };
 
+  const saveSmtpSettings = async (event) => {
+    event.preventDefault();
+    if (!smtpSettings) return;
+    setSavingSmtpSettings(true);
+    setError('');
+    setNotice('');
+    try {
+      const { settings } = await apiRequest('/api/v1/admin/smtp-settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled: smtpSettings.enabled,
+          host: smtpSettings.host,
+          port: Number(smtpSettings.port),
+          secure: smtpSettings.secure,
+          from: smtpSettings.from,
+          authEnabled: smtpSettings.authEnabled,
+          user: smtpSettings.authEnabled ? smtpSettings.user : '',
+          password: smtpSettings.authEnabled ? smtpPassword : ''
+        })
+      });
+      setSmtpSettings(settings);
+      setSmtpPassword('');
+      setSmtpSavedUser(settings.user);
+      setNotice('تم حفظ إعدادات SMTP المشفرة. أصبحت الإعدادات الجديدة فعّالة لرسائل المنصة.');
+    } catch (requestError) {
+      reportError(requestError);
+    } finally {
+      setSavingSmtpSettings(false);
+    }
+  };
+
+  const sendSmtpTest = async () => {
+    setTestingSmtp(true);
+    setError('');
+    setNotice('');
+    try {
+      await apiRequest('/api/v1/admin/smtp-settings/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      });
+      setNotice(`تم إرسال رسالة اختبار إلى ${user.email}.`);
+    } catch (requestError) {
+      reportError(requestError);
+    } finally {
+      setTestingSmtp(false);
+    }
+  };
+
   const decidePayment = async (payment, decision) => {
     const accepted = decision === 'approved';
     const confirmed = accepted
@@ -751,7 +832,10 @@ export default function AdminDashboard({
             <p>{error}</p>
             {sessionExpired
               ? <button type="button" className="auth-text-button" onClick={onReauthenticate}>تسجيل الدخول مجددًا</button>
-              : <button type="button" className="auth-text-button" onClick={loadAccounts}>إعادة المحاولة</button>}
+              : <button type="button" className="auth-text-button"
+                onClick={view === 'smtpSettings'
+                  ? () => setSmtpReloadKey((key) => key + 1)
+                  : loadAccounts}>إعادة المحاولة</button>}
           </div>
         )}
 
@@ -1127,6 +1211,107 @@ export default function AdminDashboard({
                     {savingPlatform ? 'جارٍ الحفظ…' : 'حفظ هوية المنصة'}
                   </button>
                 </form>
+              )}
+          </section>
+        ) : view === 'smtpSettings' ? (
+          <section className="admin-dashboard__content admin-dashboard-panel">
+            <div className="admin-dashboard-panel__heading">
+              <div>
+                <h2>إعدادات SMTP</h2>
+                <p>تُستخدم هذه الإعدادات لرسائل التحقق واستعادة كلمة المرور والإشعارات البريدية.</p>
+              </div>
+              {smtpSettings && (
+                <span className={smtpSettings.enabled ? 'admin-smtp-status is-enabled' : 'admin-smtp-status'}>
+                  {smtpSettings.enabled ? 'مفعّل' : 'متوقف'}
+                </span>
+              )}
+            </div>
+            {loadingSmtpSettings ? <p className="dashboard-loading" role="status">جارٍ تحميل إعدادات البريد…</p>
+              : smtpSettings && (
+                <>
+                  <p className="dashboard-privacy-note">
+                    المصدر الحالي: {smtpSettings.source === 'dashboard' ? 'لوحة الإدارة' : 'متغيرات بيئة الخادم'}.
+                    {smtpSettings.hasPassword ? ' كلمة المرور محفوظة ولا تُعرض في المتصفح.' : ' لم تُحفظ كلمة مرور.'}
+                  </p>
+                  {!smtpSettings.canSave && (
+                    <p className="admin-platform-settings__warning" role="alert">
+                      أضف SMTP_SETTINGS_ENCRYPTION_KEY إلى إعدادات الخادم قبل حفظ بيانات SMTP. يجب أن يكون مفتاحًا عشوائيًا ثابتًا من ٣٢ بايتًا بصيغة ٦٤ خانة hex.
+                    </p>
+                  )}
+                  <form className="admin-learning-path admin-smtp-settings" onSubmit={saveSmtpSettings}>
+                    <label className="admin-payment-method__toggle">
+                      <input type="checkbox" checked={smtpSettings.enabled}
+                        onChange={(event) => setSmtpSettings((current) => ({ ...current, enabled: event.target.checked }))} />
+                      تفعيل إرسال البريد الإلكتروني
+                    </label>
+                    <div className="admin-smtp-settings__fields">
+                      <label>خادم SMTP
+                        <input dir="ltr" autoComplete="off" maxLength={253} pattern="(?=.{1,253}$)([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(\.([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))*"
+                          required={smtpSettings.enabled} value={smtpSettings.host}
+                          onChange={(event) => setSmtpSettings((current) => ({ ...current, host: event.target.value }))} />
+                      </label>
+                      <label>المنفذ
+                        <input dir="ltr" type="number" min="1" max="65535" step="1" required
+                          value={smtpSettings.port}
+                          onChange={(event) => setSmtpSettings((current) => ({ ...current, port: event.target.value }))} />
+                      </label>
+                      <label>بريد المرسل
+                        <input dir="ltr" type="email" autoComplete="email" maxLength={254}
+                          required={smtpSettings.enabled} value={smtpSettings.from}
+                          onChange={(event) => setSmtpSettings((current) => ({ ...current, from: event.target.value }))} />
+                      </label>
+                    </div>
+                    <label className="admin-payment-method__toggle">
+                      <input type="checkbox" checked={smtpSettings.secure}
+                        onChange={(event) => setSmtpSettings((current) => ({ ...current, secure: event.target.checked }))} />
+                      استخدام TLS مباشر (عادةً المنفذ ٤٦٥)
+                    </label>
+                    <fieldset className="admin-payment-method">
+                      <legend>مصادقة SMTP</legend>
+                      <label className="admin-payment-method__toggle">
+                        <input type="checkbox" checked={smtpSettings.authEnabled}
+                          onChange={(event) => setSmtpSettings((current) => ({
+                            ...current,
+                            authEnabled: event.target.checked
+                          }))} />
+                        يتطلب الخادم اسم مستخدم وكلمة مرور
+                      </label>
+                      {smtpSettings.authEnabled && (
+                        <>
+                          <label>اسم المستخدم
+                            <input dir="ltr" autoComplete="username" maxLength={254} required
+                              value={smtpSettings.user}
+                              onChange={(event) => setSmtpSettings((current) => ({ ...current, user: event.target.value }))} />
+                          </label>
+                          <label>كلمة المرور
+                            <input dir="ltr" type="password" autoComplete="new-password" maxLength={512}
+                              required={!smtpSettings.hasPassword || smtpSettings.user !== smtpSavedUser}
+                              value={smtpPassword}
+                              placeholder={smtpSettings.hasPassword ? 'اتركه فارغًا للاحتفاظ بكلمة المرور الحالية' : ''}
+                              onChange={(event) => setSmtpPassword(event.target.value)} />
+                          </label>
+                        </>
+                      )}
+                    </fieldset>
+                    <p className="dashboard-privacy-note">
+                      لا تُرسل كلمة المرور إلى المتصفح عند تحميل الإعدادات. اترك حقلها فارغًا للاحتفاظ بها، أو أدخل كلمة جديدة لتغييرها.
+                    </p>
+                    <button className="button button--primary" disabled={savingSmtpSettings || !smtpSettings.canSave}>
+                      {savingSmtpSettings ? 'جارٍ حفظ الإعدادات…' : 'حفظ إعدادات SMTP'}
+                    </button>
+                  </form>
+                  <div className="admin-smtp-settings__test">
+                    <div>
+                      <h3>اختبار الاتصال</h3>
+                      <p>سيتحقق الخادم من إعدادات SMTP ثم يرسل رسالة اختبار إلى بريد حساب المسؤول الحالي ({user.email}).</p>
+                    </div>
+                    <button type="button" className="button button--outline"
+                      disabled={testingSmtp || !smtpSettings.enabled}
+                      onClick={sendSmtpTest}>
+                      {testingSmtp ? 'جارٍ إرسال الاختبار…' : 'إرسال رسالة اختبار'}
+                    </button>
+                  </div>
+                </>
               )}
           </section>
         ) : view === 'reports' ? (

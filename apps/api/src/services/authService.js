@@ -109,8 +109,8 @@ export class AuthService {
     return serializeAccount(user);
   }
 
-  assertEmailDeliveryConfigured() {
-    if (!this.emailService?.isConfigured()) {
+  async assertEmailDeliveryConfigured() {
+    if (!await this.emailService?.isConfigured()) {
       throw new AppError(503, 'EMAIL_UNAVAILABLE', 'Email delivery is not configured.');
     }
   }
@@ -138,7 +138,7 @@ export class AuthService {
   }
 
   async sendVerification(user) {
-    this.assertEmailDeliveryConfigured();
+    await this.assertEmailDeliveryConfigured();
     const token = await this.issueAuthToken(user, 'email_verification', VERIFICATION_LIFETIME_MS);
     const verificationUrl = new URL('/?verify-email=', this.appOrigin);
     verificationUrl.searchParams.set('verify-email', token);
@@ -168,7 +168,7 @@ export class AuthService {
     if (role === 'parent' && Object.values(files ?? {}).some((entries) => entries?.length)) {
       throw new AppError(400, 'INVALID_SPECIALIST_DOCUMENTS', 'Verification images are only accepted for specialist accounts.');
     }
-    this.assertEmailDeliveryConfigured();
+    await this.assertEmailDeliveryConfigured();
     const normalizedEmail = normalizeEmail(email);
     const passwordHash = await hashPassword(password);
     const storedDocuments = role === 'specialist'
@@ -290,7 +290,7 @@ export class AuthService {
   }
 
   async resendVerification(email) {
-    this.assertEmailDeliveryConfigured();
+    await this.assertEmailDeliveryConfigured();
     const user = await this.repository.findUserByEmail(normalizeEmail(email));
     if (!user || user.emailVerifiedAt || user.accountStatus !== 'active') return;
     await this.sendVerification(user);
@@ -302,13 +302,14 @@ export class AuthService {
   async requestPasswordReset(email) {
     const normalizedEmail = normalizeEmail(email);
     const user = await this.repository.findUserByEmail(normalizedEmail);
-    if (!user || user.accountStatus !== 'active' || !this.emailService?.isConfigured()) {
+    const emailConfigured = await this.emailService?.isConfigured();
+    if (!user || user.accountStatus !== 'active' || !emailConfigured) {
       await this.recordAudit('account.password_reset_requested', {
         targetUserId: user?._id ?? null,
-        success: Boolean(this.emailService?.isConfigured()),
+        success: Boolean(emailConfigured),
         metadata: { emailHash: hashOpaqueToken(normalizedEmail).slice(0, 16) }
       });
-      if (user && !this.emailService?.isConfigured()) {
+      if (user && !emailConfigured) {
         this.logger.error({ code: 'EMAIL_UNAVAILABLE' }, 'Password recovery email could not be sent because SMTP is not configured.');
       }
       return;

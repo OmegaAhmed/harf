@@ -32,6 +32,7 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
   SMTP_FROM: z.string().trim().optional(),
+  SMTP_SETTINGS_ENCRYPTION_KEY: z.string().trim().default(''),
   JITSI_DOMAIN: z.string().trim().min(1).max(253).default('meet.jit.si'),
   JITSI_PARENT_EARLY_JOIN_MINUTES: z.coerce.number().int().min(0).max(60).default(10),
   JITSI_SPECIALIST_EARLY_JOIN_MINUTES: z.coerce.number().int().min(0).max(60).default(15),
@@ -124,6 +125,13 @@ if (values.NODE_ENV === 'production') {
   if ((values.SMTP_USER && !values.SMTP_PASSWORD) || (!values.SMTP_USER && values.SMTP_PASSWORD)) {
     throw new Error('SMTP_USER and SMTP_PASSWORD must be configured together.');
   }
+  if (!values.SMTP_SETTINGS_ENCRYPTION_KEY) {
+    throw new Error('SMTP_SETTINGS_ENCRYPTION_KEY is required in production.');
+  }
+}
+if (values.SMTP_SETTINGS_ENCRYPTION_KEY
+  && !/^[a-f\d]{64}$/i.test(values.SMTP_SETTINGS_ENCRYPTION_KEY)) {
+  throw new Error('SMTP_SETTINGS_ENCRYPTION_KEY must be 32 bytes encoded as 64 hexadecimal characters.');
 }
 const smtpSecure = values.SMTP_SECURE === 'true';
 if (!['true', 'false'].includes(values.SMTP_SECURE)) {
@@ -148,6 +156,7 @@ export const config = Object.freeze({
   mediaStorageDir,
   trustProxy: parseTrustProxy(values.TRUST_PROXY),
   logLevel: values.LOG_LEVEL,
+  smtpSettingsEncryptionKey: values.SMTP_SETTINGS_ENCRYPTION_KEY,
   jitsi: Object.freeze({
     domain: jitsiDomain,
     parentEarlyJoinMinutes: values.JITSI_PARENT_EARLY_JOIN_MINUTES,
